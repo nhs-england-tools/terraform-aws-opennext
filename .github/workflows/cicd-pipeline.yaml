@@ -130,7 +130,10 @@ jobs:
         uses: asdf-vm/actions/install@b7bcd026f18772e44fe1026d729e1611cc435d47 # v4.0.1
 
       - name: Install Example Dependencies
-        run: make example-install
+        run: make check && yarn --cwd example install --frozen-lockfile
+
+      - name: Lint Example App
+        run: yarn --cwd example lint
 
       - name: Build Example App
         run: make example-build
@@ -144,10 +147,38 @@ jobs:
           name: example-app-opennext-build
           path: open-next.zip
 
+  verify-cloudfront-logs-lambda:
+    name: Verify CloudFront Logs Lambda
+    runs-on: ubuntu-latest
+    needs: [tflint, checkov]
+    defaults:
+      run:
+        working-directory: modules/cloudfront-logs/lambda
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install asdf & tools
+        uses: asdf-vm/actions/install@b7bcd026f18772e44fe1026d729e1611cc435d47 # v4.0.1
+
+      - name: Install Lambda Dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Type Check
+        run: yarn typecheck
+
+      - name: Build Lambda Bundle
+        run: yarn build
+
+      - name: Check the Checked-In Bundle Matches the Build
+        run: git diff --exit-code -- index.js
+
+      - name: Test Lambda Bundle
+        run: yarn test
+
   deploy:
     name: Deploy Example App
     runs-on: ubuntu-latest
-    needs: [build-example-app]
+    needs: [build-example-app, verify-cloudfront-logs-lambda]
     if: success() && github.ref_name == 'main'
     concurrency: example-deploy
     environment:
